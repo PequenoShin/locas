@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Perfil público de TikTok</title>
+  <style>
+    :root { color-scheme: dark; --bg:#090c12; --panel:#111827; --line:#263449; --accent:#fde047; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:var(--bg); color:#f8fafc; font-family:system-ui,sans-serif; }
+    main { max-width:1200px; margin:auto; padding:24px; }
+    .search { display:grid; grid-template-columns:1fr auto; gap:10px; }
+    input,button { border:1px solid var(--line); border-radius:10px; padding:12px 14px; font:inherit; }
+    input { background:#080d16; color:white; }
+    button { background:var(--accent); color:#171100; cursor:pointer; font-weight:800; }
+    .layout { display:grid; grid-template-columns:260px 1fr; gap:16px; margin-top:16px; }
+    .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; }
+    .profile { display:flex; gap:12px; align-items:center; }
+    .avatar { width:64px; height:64px; border-radius:50%; object-fit:cover; background:#1f2937; }
+    .stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:16px; }
+    .stat { padding:10px; background:#0b111d; border:1px solid var(--line); border-radius:10px; }
+    .stat b { display:block; margin-top:4px; font-size:18px; }
+    .tabs { display:flex; gap:8px; margin-bottom:12px; }
+    .tabs button { background:#182234; color:white; }
+    .tabs button.active { background:var(--accent); color:#171100; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(180px,1fr)); gap:12px; }
+    .card { overflow:hidden; border:1px solid var(--line); border-radius:12px; background:#0b111d; }
+    .thumb { aspect-ratio:3/4; width:100%; object-fit:cover; display:block; background:#060912; }
+    .card-meta { padding:10px; }
+    .card-meta a { color:white; text-decoration:none; font-size:13px; }
+    .empty { padding:30px; text-align:center; color:#94a3b8; border:1px dashed var(--line); border-radius:12px; }
+    @media(max-width:800px){ .layout{grid-template-columns:1fr}.search{grid-template-columns:1fr} }
+  </style>
+</head>
+<body>
+<main>
+  <div class="search">
+    <input id="query" placeholder="@usuario o enlace público de TikTok">
+    <button id="search">Buscar perfil</button>
+  </div>
+  <div class="layout">
+    <aside class="panel">
+      <div class="profile">
+        <img id="avatar" class="avatar" alt="">
+        <div><strong id="nickname"></strong><br><small id="username"></small></div>
+      </div>
+      <p id="bio"></p>
+      <div class="stats">
+        <div class="stat">Seguidores<b id="followers">—</b></div>
+        <div class="stat">Seguidos<b id="following">—</b></div>
+        <div class="stat">Me gusta<b id="likes">—</b></div>
+        <div class="stat">Publicaciones<b id="videos">—</b></div>
+      </div>
+    </aside>
+    <section class="panel">
+      <div class="tabs">
+        <button class="active" data-filter="all">Todo</button>
+        <button data-filter="video">Videos</button>
+        <button data-filter="image">Fotos</button>
+      </div>
+      <div id="media"><div class="empty">Busca una cuenta pública</div></div>
+    </section>
+  </div>
+</main>
+<script>
+let data = {profile:{},items:[]};
+let filter = "all";
+const $ = id => document.getElementById(id);
+const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[c]));
+const number = value => value == null ? "—" : new Intl.NumberFormat("es").format(value);
+
+async function search(){
+  const q = $("query").value.trim();
+  if(!q) return;
+  $("search").disabled = true;
+  $("search").textContent = "Buscando...";
+  try{
+    const response = await fetch(`/api/profile?q=${encodeURIComponent(q)}&refresh=1`);
+    const result = await response.json();
+    if(!response.ok) throw new Error(result.error || "No encontrado");
+    data = result;
+    const p = data.profile || {};
+    $("nickname").textContent = p.nickname || p.username || "";
+    $("username").textContent = p.username ? `@${p.username}` : "";
+    $("bio").textContent = p.bio || "";
+    $("followers").textContent = number(p.followers);
+    $("following").textContent = number(p.following);
+    $("likes").textContent = number(p.likes);
+    $("videos").textContent = number(p.videos);
+    if(p.avatar) $("avatar").src = p.avatar;
+    render();
+  }catch(error){
+    $("media").innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;
+  }finally{
+    $("search").disabled = false;
+    $("search").textContent = "Buscar perfil";
+  }
+}
+
+function render(){
+  const items = (data.items || []).filter(item => filter === "all" || item.type === filter);
+  if(!items.length){
+    $("media").innerHTML = '<div class="empty">No se encontraron publicaciones públicas</div>';
+    return;
+  }
+  $("media").innerHTML = `<div class="grid">${items.map((item,index) => `
+    <article class="card">
+      ${item.poster ? `<img class="thumb" src="${escapeHtml(item.poster)}" loading="lazy" alt="">` : `<div class="thumb"></div>`}
+      <div class="card-meta">
+        <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">
+          ${item.type === "image" ? "Foto" : "Video"} ${index + 1}: ${escapeHtml(item.title || "")}
+        </a>
+      </div>
+    </article>`).join("")}</div>`;
+}
+
+$("search").onclick = search;
+$("query").addEventListener("keydown", event => { if(event.key === "Enter") search(); });
+document.querySelectorAll(".tabs button").forEach(button => button.onclick = () => {
+  document.querySelectorAll(".tabs button").forEach(item => item.classList.remove("active"));
+  button.classList.add("active");
+  filter = button.dataset.filter;
+  render();
+});
+</script>
+</body>
+</html>
